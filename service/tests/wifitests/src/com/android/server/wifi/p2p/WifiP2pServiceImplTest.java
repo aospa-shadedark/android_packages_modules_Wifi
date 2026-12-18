@@ -85,11 +85,13 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.location.LocationManager;
 import android.net.ConnectivityManager;
+import android.net.DhcpResultsParcelable;
 import android.net.InetAddresses;
 import android.net.LinkAddress;
 import android.net.MacAddress;
 import android.net.NetworkInfo;
 import android.net.NetworkStack;
+import android.net.StaticIpConfiguration;
 import android.net.TetheredClient;
 import android.net.TetheringInterface;
 import android.net.TetheringManager;
@@ -10193,5 +10195,45 @@ public class WifiP2pServiceImplTest extends WifiBaseTest {
 
         // This verifies that sendMessage(DISABLE_P2P) is called.
         verify(mWifiNative).teardownInterface();
+    }
+
+    /**
+     * Verifies that P2P power save is enabled in {@code IPC_DHCP_RESULTS} when a P2P Group Client
+     * receives a static IPv4 configuration via EAPOL-Key (where {@code serverAddress} is null and
+     * DHCP pre/post actions are bypassed), and is not called directly by {@code IPC_DHCP_RESULTS}
+     * when {@code serverAddress} is present.
+     */
+    @Test
+    public void testEnableP2pPowerSaveOnEapolStaticIpProvisioning() throws Exception {
+        forceP2pEnabled(mClient1);
+        mockEnterProvisionDiscoveryState();
+        assertTrue(mClientHandler.hasMessages(WifiP2pManager.CONNECT_SUCCEEDED));
+
+        final WifiP2pProvDiscEvent pdEvent = new WifiP2pProvDiscEvent();
+        pdEvent.device = mTestWifiP2pDevice;
+        sendSimpleMsg(null, WifiP2pMonitor.P2P_PROV_DISC_PBC_RSP_EVENT, pdEvent);
+
+        final WifiP2pGroup group = new WifiP2pGroup();
+        group.setInterface(IFACE_NAME_P2P);
+        group.setIsGroupOwner(false);
+        group.setOwner(mTestWifiP2pDevice);
+        sendGroupStartedMsg(group);
+
+        // Standard DHCP results (non-null serverAddress) rely on IPC_PRE/POST_DHCP_ACTION for
+        // power save and should not enable power save inside IPC_DHCP_RESULTS.
+        final DhcpResultsParcelable dhcpResults = new DhcpResultsParcelable();
+        dhcpResults.serverAddress = P2P_GO_IP;
+        dhcpResults.baseConfiguration = new StaticIpConfiguration();
+        sendSimpleMsg(null, WifiP2pServiceImpl.IPC_DHCP_RESULTS, dhcpResults);
+        verify(mWifiNative, never()).setP2pPowerSave(anyString(), anyBoolean());
+
+        // Static IP provisioning via EAPOL-Key (null serverAddress) bypasses DHCP pre/post actions
+        // and must explicitly enable P2P power save upon receiving IPC_DHCP_RESULTS.
+        final DhcpResultsParcelable staticIpResults = new DhcpResultsParcelable();
+        staticIpResults.baseConfiguration = new StaticIpConfiguration();
+        staticIpResults.baseConfiguration.ipAddress = new LinkAddress("192.168.49.160/24");
+        staticIpResults.baseConfiguration.gateway = InetAddress.getByName(P2P_GO_IP);
+        sendSimpleMsg(null, WifiP2pServiceImpl.IPC_DHCP_RESULTS, staticIpResults);
+        verify(mWifiNative).setP2pPowerSave(eq(IFACE_NAME_P2P), eq(true));
     }
 }

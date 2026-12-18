@@ -354,7 +354,8 @@ public class WifiP2pServiceImpl extends IWifiP2pManager.Stub {
     // Messages for interaction with IpClient.
     private static final int IPC_PRE_DHCP_ACTION            =   BASE + 30;
     private static final int IPC_POST_DHCP_ACTION           =   BASE + 31;
-    private static final int IPC_DHCP_RESULTS               =   BASE + 32;
+    @VisibleForTesting
+    static final int IPC_DHCP_RESULTS                       =   BASE + 32;
     private static final int IPC_PROVISIONING_SUCCESS       =   BASE + 33;
     private static final int IPC_PROVISIONING_FAILURE       =   BASE + 34;
     @VisibleForTesting
@@ -5597,6 +5598,11 @@ public class WifiP2pServiceImpl extends IWifiP2pManager.Stub {
                             if (addr != null) {
                                 setWifiP2pInfoOnGroupFormation(addr.getHostAddress());
                             }
+                            // EAPOL-Key provides the static IPv4 configuration, so the
+                            // DHCP pre/post actions that normally restore P2P power save
+                            // are not invoked. Enable power save after the static
+                            // configuration has been received.
+                            mWifiNative.setP2pPowerSave(mGroup.getInterface(), true);
                         }
                         try {
                             final String ifname = mGroup.getInterface();
