@@ -853,6 +853,7 @@ public class WifiNativeTest extends WifiBaseTest {
                 any(), mScanCallbackCaptor.capture());
 
         mScanCallbackCaptor.getValue().onScanFailed();
+        verify(mWifiMonitor).broadcastPnoScanFailedEvent(WIFI_IFACE_NAME);
         ExtendedMockito.verify(() -> WifiStatsLog.write(WifiStatsLog.PNO_SCAN_STOPPED,
                 WifiStatsLog.PNO_SCAN_STOPPED__STOP_REASON__SCAN_FAILED,
                 0, false, false, false, false,
@@ -944,6 +945,7 @@ public class WifiNativeTest extends WifiBaseTest {
                 any(), mScanCallbackCaptor.capture());
 
         mScanCallbackCaptor.getValue().onScanFailed();
+        verify(mWifiMonitor).broadcastPnoScanFailedEvent(WIFI_IFACE_NAME);
         ExtendedMockito.verify(() -> WifiStatsLog.write(WifiStatsLog.PNO_SCAN_STOPPED,
                 WifiStatsLog.PNO_SCAN_STOPPED__STOP_REASON__SCAN_FAILED,
                 0, false, false, false, false,

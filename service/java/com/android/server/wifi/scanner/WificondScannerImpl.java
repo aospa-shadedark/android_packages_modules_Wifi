@@ -113,6 +113,8 @@ public class WificondScannerImpl extends WifiScannerImpl implements Handler.Call
         wifiMonitor.registerHandler(getIfaceName(),
                 WifiMonitor.PNO_SCAN_RESULTS_EVENT, mEventHandler);
         wifiMonitor.registerHandler(getIfaceName(),
+                WifiMonitor.PNO_SCAN_FAILED_EVENT, mEventHandler);
+        wifiMonitor.registerHandler(getIfaceName(),
                 WifiMonitor.SCAN_RESULTS_EVENT, mEventHandler);
     }
 
@@ -130,6 +132,8 @@ public class WificondScannerImpl extends WifiScannerImpl implements Handler.Call
                     WifiMonitor.SCAN_FAILED_EVENT, mEventHandler);
             mWifiMonitor.deregisterHandler(getIfaceName(),
                     WifiMonitor.PNO_SCAN_RESULTS_EVENT, mEventHandler);
+            mWifiMonitor.deregisterHandler(getIfaceName(),
+                    WifiMonitor.PNO_SCAN_FAILED_EVENT, mEventHandler);
             mWifiMonitor.deregisterHandler(getIfaceName(),
                     WifiMonitor.SCAN_RESULTS_EVENT, mEventHandler);
         }
@@ -301,6 +305,9 @@ public class WificondScannerImpl extends WifiScannerImpl implements Handler.Call
                 break;
             case WifiMonitor.PNO_SCAN_RESULTS_EVENT:
                 pollLatestScanDataForPno();
+                break;
+            case WifiMonitor.PNO_SCAN_FAILED_EVENT:
+                reportPnoScanFailure();
                 break;
             case WifiMonitor.SCAN_RESULTS_EVENT:
                 cancelScanTimeout();

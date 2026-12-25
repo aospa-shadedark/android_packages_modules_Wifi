@@ -3828,8 +3828,8 @@ public class SoftApManagerTest extends WifiBaseTest {
         // SoftApInfo updated
         mockSoftApInfoUpdateAndVerifyAfterSapStarted(true /* bridged mode*/, true);
 
-        // TEST_SUPPORTED_5G_CHANNELS = 36, 149, mark to unsafe. Let Wifi connect to 5945 (6G)
-        when(mPrimaryWifiInfo.getFrequency()).thenReturn(5945);
+        // TEST_SUPPORTED_5G_CHANNELS = 36, 149, mark to unsafe. Let Wifi connect to 5955 (6G)
+        when(mPrimaryWifiInfo.getFrequency()).thenReturn(5955);
         // Device doesn't support three band combination.
         when(mWifiNative.isBandCombinationSupported(eq(TEST_STA_INTERFACE_NAME), any()))
                 .thenReturn(false);
@@ -3838,6 +3838,13 @@ public class SoftApManagerTest extends WifiBaseTest {
         // Trigger wifi connected
         mCmiListenerCaptor.getValue().onL2Connected(mConcreteClientModeManager);
         mLooper.dispatchAll();
+        ArgumentCaptor<List<Integer>> bandsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(mWifiNative).isBandCombinationSupported(
+                eq(TEST_STA_INTERFACE_NAME), bandsCaptor.capture());
+        assertThat(bandsCaptor.getValue()).containsExactly(
+                WifiScanner.WIFI_BAND_24_GHZ,
+                WifiScanner.WIFI_BAND_5_GHZ,
+                WifiScanner.WIFI_BAND_6_GHZ);
         // Verify the remove correct iface and instance
         verify(mWifiNative).removeIfaceInstanceFromBridgedApIface(eq(TEST_INTERFACE_NAME),
                 eq(TEST_SECOND_INSTANCE_NAME), eq(false));
@@ -3868,8 +3875,8 @@ public class SoftApManagerTest extends WifiBaseTest {
         // SoftApInfo updated
         mockSoftApInfoUpdateAndVerifyAfterSapStarted(true /* bridged mode*/, true);
 
-        // TEST_SUPPORTED_5G_CHANNELS = 36, 149, mark to unsafe. Let Wifi connect to 5945 (6G)
-        when(mPrimaryWifiInfo.getFrequency()).thenReturn(5945);
+        // TEST_SUPPORTED_5G_CHANNELS = 36, 149, mark to unsafe. Let Wifi connect to 5955 (6G)
+        when(mPrimaryWifiInfo.getFrequency()).thenReturn(5955);
         // Device supports three band combination
         when(mWifiNative.isBandCombinationSupported(eq(TEST_STA_INTERFACE_NAME), any()))
                 .thenReturn(true);
@@ -3878,9 +3885,87 @@ public class SoftApManagerTest extends WifiBaseTest {
         // Trigger wifi connected
         mCmiListenerCaptor.getValue().onL2Connected(mConcreteClientModeManager);
         mLooper.dispatchAll();
+        ArgumentCaptor<List<Integer>> bandsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(mWifiNative).isBandCombinationSupported(
+                eq(TEST_STA_INTERFACE_NAME), bandsCaptor.capture());
+        assertThat(bandsCaptor.getValue()).containsExactly(
+                WifiScanner.WIFI_BAND_24_GHZ,
+                WifiScanner.WIFI_BAND_5_GHZ,
+                WifiScanner.WIFI_BAND_6_GHZ);
         // Verify instance not removed
         verify(mWifiNative, never()).removeIfaceInstanceFromBridgedApIface(eq(TEST_INTERFACE_NAME),
                 eq(TEST_SECOND_INSTANCE_NAME), eq(false));
+    }
+
+    @Test
+    public void testBridgedModeSameBandDifferentFrequenciesWhenCheckingBandCombination()
+            throws Exception {
+        assumeTrue(SdkLevel.isAtLeastS());
+        SoftApConfiguration bridgedConfig = generateBridgedModeSoftApConfig(null);
+        SoftApModeConfiguration apConfig = new SoftApModeConfiguration(
+                WifiManager.IFACE_IP_MODE_TETHERED, bridgedConfig, mTestSoftApCapability,
+                TEST_COUNTRY_CODE, TEST_TETHERING_REQUEST);
+        startSoftApAndVerifyEnabled(apConfig, bridgedConfig, false);
+
+        // Configure both bridged AP instances on different 5GHz channels (5G low + 5G high SBS)
+        mTestSoftApInfoOnFirstInstance.setFrequency(5180);
+        mTestSoftApInfoOnSecondInstance.setFrequency(5745);
+        mockSoftApInfoUpdateAndVerifyAfterSapStarted(true /* bridged mode*/, false);
+
+        // Let Wifi connect to 5955 (6G, unavailable channel)
+        when(mPrimaryWifiInfo.getFrequency()).thenReturn(5955);
+        when(mWifiNative.isBandCombinationSupported(eq(TEST_STA_INTERFACE_NAME), any()))
+                .thenReturn(true);
+
+        // Trigger wifi connected
+        mCmiListenerCaptor.getValue().onL2Connected(mConcreteClientModeManager);
+        mLooper.dispatchAll();
+
+        // Verify both 5GHz radios and the 6GHz STA radio are included (5G + 5G + 6G)
+        ArgumentCaptor<List<Integer>> bandsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(mWifiNative).isBandCombinationSupported(
+                eq(TEST_STA_INTERFACE_NAME), bandsCaptor.capture());
+        assertThat(bandsCaptor.getValue()).containsExactly(
+                WifiScanner.WIFI_BAND_5_GHZ,
+                WifiScanner.WIFI_BAND_5_GHZ,
+                WifiScanner.WIFI_BAND_6_GHZ);
+        verify(mWifiNative, never()).removeIfaceInstanceFromBridgedApIface(
+                any(), any(), anyBoolean());
+    }
+
+    @Test
+    public void testBridgedModeDeduplicatesSameFrequencyWhenCheckingBandCombination()
+            throws Exception {
+        assumeTrue(SdkLevel.isAtLeastS());
+        SoftApConfiguration bridgedConfig = generateBridgedModeSoftApConfig(null);
+        SoftApModeConfiguration apConfig = new SoftApModeConfiguration(
+                WifiManager.IFACE_IP_MODE_TETHERED, bridgedConfig, mTestSoftApCapability,
+                TEST_COUNTRY_CODE, TEST_TETHERING_REQUEST);
+        startSoftApAndVerifyEnabled(apConfig, bridgedConfig, false);
+
+        // Configure both bridged AP instances on the same 2.4GHz channel (e.g. OWE transition)
+        mTestSoftApInfoOnFirstInstance.setFrequency(2412);
+        mTestSoftApInfoOnSecondInstance.setFrequency(2412);
+        mockSoftApInfoUpdateAndVerifyAfterSapStarted(true /* bridged mode*/, false);
+
+        // Let Wifi connect to 5955 (6G, unavailable channel)
+        when(mPrimaryWifiInfo.getFrequency()).thenReturn(5955);
+        when(mWifiNative.isBandCombinationSupported(eq(TEST_STA_INTERFACE_NAME), any()))
+                .thenReturn(true);
+
+        // Trigger wifi connected
+        mCmiListenerCaptor.getValue().onL2Connected(mConcreteClientModeManager);
+        mLooper.dispatchAll();
+
+        // Verify same-frequency SAP instances count as 1 radio (2.4GHz + 6GHz)
+        ArgumentCaptor<List<Integer>> bandsCaptor = ArgumentCaptor.forClass(List.class);
+        verify(mWifiNative).isBandCombinationSupported(
+                eq(TEST_STA_INTERFACE_NAME), bandsCaptor.capture());
+        assertThat(bandsCaptor.getValue()).containsExactly(
+                WifiScanner.WIFI_BAND_24_GHZ,
+                WifiScanner.WIFI_BAND_6_GHZ);
+        verify(mWifiNative, never()).removeIfaceInstanceFromBridgedApIface(
+                any(), any(), anyBoolean());
     }
 
     @Test

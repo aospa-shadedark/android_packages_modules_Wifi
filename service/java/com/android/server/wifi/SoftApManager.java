@@ -2370,8 +2370,9 @@ public class SoftApManager implements ActiveModeManager {
                         WifiInfo wifiInfo = cmm.getConnectionInfo();
                         int wifiFreq = wifiInfo.getFrequency();
                         int wifiBand = ApConfigUtil.convertFrequencyToBand(wifiFreq);
-                        List<Integer> bands = new ArrayList<Integer>();
-                        bands.add(wifiBand);
+                        List<Integer> bands = new ArrayList<>();
+                        bands.add(ApConfigUtil.apConfig2wifiScannerBand(wifiBand));
+                        Set<Integer> sapFreqs = new HashSet<>();
                         String targetShutDownInstance = "";
                         if (wifiFreq > 0 && !mSafeChannelFrequencyList.contains(wifiFreq)) {
                             Log.i(getTag(), "Wifi connected to freq:" + wifiFreq
@@ -2384,8 +2385,8 @@ public class SoftApManager implements ActiveModeManager {
                                     Log.d(getTag(), "Remove the " + targetShutDownInstance
                                             + " instance which is running on the same band as "
                                             + "the wifi connection on an unsafe channel");
-                                } else {
-                                    bands.add(sapBand);
+                                } else if (sapFreqs.add(sapInfo.getFrequency())) {
+                                    bands.add(ApConfigUtil.apConfig2wifiScannerBand(sapBand));
                                 }
                             }
                             // Wifi may connect to different band as the SAP. For instances:

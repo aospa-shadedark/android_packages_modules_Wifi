@@ -125,6 +125,7 @@ public class MockWifiNl80211Manager {
         @Override
         public void onScanFailed() {
             Log.d(TAG, "Pno Scan failed event");
+            mWifiMonitor.broadcastPnoScanFailedEvent(mIfaceName);
         }
     }
 }

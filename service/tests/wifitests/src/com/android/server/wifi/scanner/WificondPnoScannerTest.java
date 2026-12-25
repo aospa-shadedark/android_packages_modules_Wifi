@@ -130,6 +130,35 @@ public class WificondPnoScannerTest extends WifiBaseTest {
     }
 
     /**
+     * Verify that an asynchronous PNO_SCAN_FAILED_EVENT invokes the onPnoScanFailed callback and
+     * resets the PNO scan state so a new PNO scan can be started afterwards.
+     */
+    @Test
+    public void handleAsyncHwDisconnectedPnoScanFailure() {
+        createScannerWithHwPnoScanSupport();
+
+        WifiNative.PnoEventHandler pnoEventHandler = mock(WifiNative.PnoEventHandler.class);
+        WifiNative.PnoSettings pnoSettings = createDummyPnoSettings(false);
+        ScanResults scanResults = createDummyScanResults();
+
+        InOrder order = inOrder(pnoEventHandler, mWifiNative);
+
+        // Start PNO scan successfully
+        startSuccessfulPnoScan(null, pnoSettings, null, pnoEventHandler);
+        expectHwDisconnectedPnoScanStart(order, pnoSettings);
+
+        // Notify that PNO scan failed asynchronously
+        mWifiMonitor.sendMessage(IFACE_NAME, WifiMonitor.PNO_SCAN_FAILED_EVENT);
+        assertEquals("dispatch message after pno scan failed event", 1, mLooper.dispatchAll());
+        order.verify(pnoEventHandler).onPnoScanFailed();
+
+        // Start a new PNO scan request and ensure it runs successfully.
+        startSuccessfulPnoScan(null, pnoSettings, null, pnoEventHandler);
+        expectSuccessfulHwDisconnectedPnoScan(order, pnoSettings, pnoEventHandler, scanResults);
+        verifyNoMoreInteractions(pnoEventHandler);
+    }
+
+    /**
      * Verify that the HW PNO scan stop failure still resets the PNO scan state.
      * 1. Start Hw PNO.
      * 2. Stop Hw PNO scan which raises a stop command to WifiNative which is failed.
